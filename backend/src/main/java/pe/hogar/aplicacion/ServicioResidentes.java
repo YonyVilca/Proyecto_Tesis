@@ -1,7 +1,7 @@
 package pe.hogar.aplicacion;
 
 import java.time.LocalDate;
-import java.time.ZoneId;
+import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -16,18 +16,19 @@ import pe.hogar.dominio.residentes.Expediente;
 @Service
 @Transactional(readOnly = true)
 public class ServicioResidentes implements IResidentes, IAnalisisAvance {
-    private static final ZoneId LIMA = ZoneId.of("America/Lima");
     private final RepositorioExpedientes expedientes;
     private final RepositorioPlanResidente planes;
     private final RepositorioRegistrosAnalisis registros;
     private final RepositorioParametrosAnalisis parametros;
+    private final Clock reloj;
 
     public ServicioResidentes(RepositorioExpedientes expedientes, RepositorioPlanResidente planes,
-            RepositorioRegistrosAnalisis registros, RepositorioParametrosAnalisis parametros) {
+            RepositorioRegistrosAnalisis registros, RepositorioParametrosAnalisis parametros, Clock reloj) {
         this.expedientes = expedientes;
         this.planes = planes;
         this.registros = registros;
         this.parametros = parametros;
+        this.reloj = reloj;
     }
 
     /** RF-99: solo expedientes activos, ya ordenados por nombre visible desde la vista autorizada. */
@@ -42,7 +43,7 @@ public class ServicioResidentes implements IResidentes, IAnalisisAvance {
         List<ActividadResidente> plan = planes.obtenerActividades(expediente.getCodigo(), periodo.inicio(), periodo.fin());
         var serie = registros.obtenerConfirmados(expediente.getCodigo(), periodo.fin());
         Map<String, Double> valores = parametros.obtenerVigentes();
-        LocalDate hoy = LocalDate.now(LIMA);
+        LocalDate hoy = LocalDate.now(reloj);
         LocalDate corte = hoy.isBefore(periodo.fin()) ? hoy : periodo.fin();
         return new ServicioAnalisis(valores).calcularIndicadores(expediente, periodo, plan, serie, corte);
     }

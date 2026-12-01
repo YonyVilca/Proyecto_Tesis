@@ -3,6 +3,8 @@ package pe.hogar.aplicacion;
 import java.util.Optional;
 import java.util.UUID;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.util.List;
 import pe.hogar.dominio.registro.TurnoDeclarado;
 import pe.hogar.dominio.residentes.CuentaAcceso;
 
@@ -12,4 +14,6 @@ public interface IRegistro {
     ResultadoRecepcion recibirRegistro(RegistroRecibido recibido, CuentaAcceso autor);
     Optional<DatosTurno> obtenerDatosTurno(UUID codigo, CuentaAcceso solicitante);
     Optional<TurnoDeclarado> obtenerTurnoVigente(CuentaAcceso cuenta, LocalDateTime momento);
+    List<RegistroDia> listarRegistrosDelDia(UUID expediente, LocalDate fecha);
+    void anularRegistro(UUID codigo, String motivo, CuentaAcceso cuenta);
 }

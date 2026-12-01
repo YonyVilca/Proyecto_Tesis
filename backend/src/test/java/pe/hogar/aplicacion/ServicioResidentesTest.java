@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import java.time.LocalDate;
+import java.time.Clock;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,7 @@ class ServicioResidentesTest {
                 EstadoActividadResidente.MANTENIMIENTO, periodo.inicio(), null);
         ServicioResidentes servicio = new ServicioResidentes(fecha -> List.of(expediente),
                 (codigo, desde, hasta) -> List.of(plan), (codigo, hasta) -> List.of(),
-                ServicioResidentesTest::parametros);
+                ServicioResidentesTest::parametros, Clock.fixed(hoy.atTime(12, 0).atZone(LIMA).toInstant(), LIMA));
 
         assertEquals(List.of(expediente), servicio.obtenerExpedientes(hoy));
         var indicadores = servicio.calcularIndicadores(expediente, periodo);

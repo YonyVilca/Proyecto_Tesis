@@ -39,6 +39,21 @@ export interface FundamentoVisible {
   actividad: string; nombreActividad: string; regla: string; umbral: number | null; texto: string;
   registrosOrigen: RegistroOrigenVisible[];
 }
+export interface RegistroAnulableVisible { codigo: string; actividad: string; autor: string; turno: string; fechaHora: string; estado: string; motivoAnulacion: string | null }
+
+/** Lista registros del día y anula en línea; RF-94. */
+export async function listarRegistrosDia(expediente: string, fecha: string): Promise<RegistroAnulableVisible[]> {
+  const sesion = await sesionActiva();
+  return await (await fetchConToken(`/api/residentes/${encodeURIComponent(expediente)}/registros?fecha=${encodeURIComponent(fecha)}`, sesion.token)).json() as RegistroAnulableVisible[];
+}
+
+export async function anularRegistro(codigo: string, motivo: string): Promise<void> {
+  if (!navigator.onLine) throw new Error('La anulación necesita conexión');
+  const sesion = await sesionActiva();
+  await fetchConToken(`/api/registros/${encodeURIComponent(codigo)}/anulacion`, sesion.token, {
+    method: 'POST', headers: { ...bearer(sesion.token), 'Content-Type': 'application/json' }, body: JSON.stringify({ motivo }),
+  });
+}
 
 /** Inicia sesión y guarda el token Bearer en el almacén del teléfono (RF-01, RF-02, DC-06). */
 export async function iniciarSesion(usuario: string, contrasena: string): Promise<SesionLocal> {
