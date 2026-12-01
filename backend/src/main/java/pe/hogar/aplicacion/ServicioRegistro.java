@@ -7,6 +7,10 @@ import java.sql.SQLException;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import pe.hogar.dominio.residentes.Rol;
+import pe.hogar.dominio.comun.Bitacora;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -149,6 +153,29 @@ public class ServicioRegistro implements IRegistro {
     @Transactional(readOnly = true)
     public Optional<TurnoDeclarado> obtenerTurnoVigente(CuentaAcceso cuenta, LocalDateTime momento) {
         return turnos.buscarVigente(cuenta, momento, 15);
+    }
+
+    /** Lista registros del día civil de Lima para AD-07 / SD-06 (RF-94). */
+    @Transactional(readOnly = true)
+    @Override public List<RegistroDia> listarRegistrosDelDia(UUID expediente, java.time.LocalDate fecha) {
+        return registros.listarDelDia(expediente, fecha);
+    }
+
+    /** Anulación reservada a coordinación y asentada junto al cambio (RF-03, RF-94, RNF-24, PD-15). */
+    @Override public void anularRegistro(UUID codigo, String motivo, CuentaAcceso cuenta) {
+        if (cuenta.getRol() != Rol.COORDINADORA)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (motivo == null || motivo.isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La anulación exige un motivo");
+        Bitacora asiento = Bitacora.asentar(new RegistroAuditable(codigo), "estado", "CONFIRMADO", "ANULADO", motivo, cuenta);
+        Optional<Boolean> resultado = registros.anular(codigo, motivo, cuenta, asiento);
+        if (resultado.isEmpty()) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Registro inexistente");
+        if (!resultado.get()) throw new ResponseStatusException(HttpStatus.CONFLICT, "El registro ya está ANULADO");
+    }
+
+    private record RegistroAuditable(UUID codigo) implements pe.hogar.dominio.comun.Auditable {
+        @Override public UUID obtenerIdentificador() { return codigo; }
+        @Override public String obtenerTipoEntidad() { return "REGISTRO"; }
     }
 
     private Optional<TurnoDeclarado> recalcular(TurnoDeclarado recibido) {
