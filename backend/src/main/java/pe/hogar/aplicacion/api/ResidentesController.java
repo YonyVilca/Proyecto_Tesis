@@ -2,15 +2,20 @@ package pe.hogar.aplicacion.api;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
+import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import pe.hogar.aplicacion.IRegistro;
+import pe.hogar.aplicacion.RegistroDia;
 import pe.hogar.aplicacion.IAnalisisAvance;
 import pe.hogar.aplicacion.IResidentes;
 import pe.hogar.dominio.analisis.Fundamento;
@@ -26,20 +31,33 @@ import pe.hogar.dominio.residentes.Expediente;
 @RestController
 @RequestMapping("/api/residentes")
 public class ResidentesController {
-    private static final ZoneId LIMA = ZoneId.of("America/Lima");
     private final IResidentes residentes;
     private final IAnalisisAvance analisis;
+    private final pe.hogar.aplicacion.ServicioRegistro servicioRegistro;
+    private final Clock reloj;
 
-    public ResidentesController(IResidentes residentes, IAnalisisAvance analisis) {
+    public ResidentesController(IResidentes residentes, IAnalisisAvance analisis,
+            pe.hogar.aplicacion.ServicioRegistro servicioRegistro, Clock reloj) {
         this.residentes = residentes;
         this.analisis = analisis;
+        this.servicioRegistro = servicioRegistro;
+        this.reloj = reloj;
+    }
+
+    /** RF-94: registros de un día civil de Lima visibles solo a coordinación. */
+    @GetMapping("/{codigo}/registros")
+    @PreAuthorize("hasRole('COORDINADORA')")
+    public List<RegistroDia> listarRegistros(@PathVariable UUID codigo, @RequestParam LocalDate fecha) {
+        boolean activo = residentes.obtenerExpedientes(LocalDate.now(reloj)).stream().anyMatch(e -> e.getCodigo().equals(codigo));
+        if (!activo) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        return servicioRegistro.listarRegistrosDelDia(codigo, fecha);
     }
 
     /** Ambos roles con sesión consultan tarjetas en orden de nombre, nunca de rendimiento. */
     @GetMapping
     @PreAuthorize("hasAnyRole('CUIDADOR','COORDINADORA')")
     public List<TarjetaResidente> obtenerTarjetas() {
-        LocalDate hoy = LocalDate.now(LIMA);
+        LocalDate hoy = LocalDate.now(reloj);
         Periodo periodo = new Periodo(hoy.getYear(), hoy.getMonthValue());
         return residentes.obtenerExpedientes(hoy).stream()
                 .map(expediente -> new TarjetaResidente(expediente.getCodigo(), expediente.getNombreVisible(),
@@ -54,7 +72,7 @@ public class ResidentesController {
     @PreAuthorize("hasAnyRole('CUIDADOR','COORDINADORA')")
     public ResponseEntity<FundamentoRespuesta> obtenerFundamento(@PathVariable UUID codigo,
             @PathVariable String actividad) {
-        LocalDate hoy = LocalDate.now(LIMA);
+        LocalDate hoy = LocalDate.now(reloj);
         Expediente expediente = residentes.obtenerExpedientes(hoy).stream()
                 .filter(item -> item.getCodigo().equals(codigo)).findFirst().orElse(null);
         if (expediente == null) return ResponseEntity.notFound().build();

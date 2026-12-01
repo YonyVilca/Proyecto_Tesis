@@ -11,6 +11,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +24,10 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -38,8 +44,10 @@ import pe.hogar.dominio.residentes.Rol;
 @ActiveProfiles("test")
 @Testcontainers
 @Transactional
+@Import(ResidentesTest.RelojFijo.class)
 class ResidentesTest {
     private static final ZoneId LIMA = ZoneId.of("America/Lima");
+    private static final LocalDate FECHA_CORTE = LocalDate.of(2026, 11, 15);
     private static final UUID TURNO_SINTETICO = UUID.fromString("00000000-0000-0000-0000-000000000401");
     private static final UUID REGISTRO_SINTETICO = UUID.fromString("00000000-0000-0000-0000-000000000301");
     private static final CuentaAcceso CUENTA_SINTETICA = new CuentaAcceso("CUI-01", "Cuidador Uno", "cuidador1",
@@ -115,7 +123,7 @@ class ResidentesTest {
 
     @Test
     void indicadoresDelEndpointAislanRegistrosDeCadaActividad() throws Exception {
-        LocalDate hoy = LocalDate.now(LIMA);
+        LocalDate hoy = FECHA_CORTE;
         UUID turno = UUID.fromString("00000000-0000-0000-0000-000000000402");
         insertarActividadEventoYPlan(hoy.withDayOfMonth(1));
         jdbc.update("UPDATE residentes.actividad_residente ar SET estado='MANTENIMIENTO' "
@@ -174,7 +182,7 @@ class ResidentesTest {
     }
 
     private void insertarRegistroConPasos() {
-        LocalDateTime inicio = LocalDateTime.now(LIMA).minusMinutes(10);
+        LocalDateTime inicio = FECHA_CORTE.atTime(11, 50);
         TipoTurno tipo = TurnoDeclarado.sugerirTipo(inicio);
         TurnoDeclarado turno = new TurnoDeclarado(TURNO_SINTETICO, tipo, CUENTA_SINTETICA, inicio);
         var declaracion = turno.getDeclaradoEn().atZone(LIMA).toOffsetDateTime();
@@ -215,7 +223,7 @@ class ResidentesTest {
     }
 
     private void insertarTurno(UUID turno) {
-        LocalDateTime inicio = LocalDateTime.now(LIMA).minusMinutes(10);
+        LocalDateTime inicio = FECHA_CORTE.atTime(11, 50);
         TipoTurno tipo = TurnoDeclarado.sugerirTipo(inicio);
         TurnoDeclarado declarado = new TurnoDeclarado(turno, tipo, CUENTA_SINTETICA, inicio);
         jdbc.update("INSERT INTO registro.turno_declarado(id,cuenta_id,tipo,declarado_en,inicio_ventana,fin_ventana) "
@@ -226,7 +234,7 @@ class ResidentesTest {
     }
 
     private void insertarRegistroPasosCompleto(UUID codigo, UUID turno, int secuencia) {
-        LocalDateTime fecha = LocalDateTime.now(LIMA).minusMinutes(8).plusSeconds(secuencia * 20L);
+        LocalDateTime fecha = FECHA_CORTE.atTime(11, 52).plusSeconds(secuencia * 20L);
         var marca = fecha.atZone(LIMA).toOffsetDateTime();
         jdbc.update("INSERT INTO registro.registro(id,modalidad,expediente_id,actividad_id,plantilla_id,cuenta_id,"
                         + "turno_id,nivel_apoyo_id,fecha_hora,inicio_captura,fin_captura,estado,origen,oportunidad,"
@@ -246,7 +254,7 @@ class ResidentesTest {
     }
 
     private void insertarRegistroEvento(UUID codigo, UUID turno) {
-        LocalDateTime fecha = LocalDateTime.now(LIMA).minusMinutes(4);
+        LocalDateTime fecha = FECHA_CORTE.atTime(11, 56);
         var marca = fecha.atZone(LIMA).toOffsetDateTime();
         jdbc.update("INSERT INTO registro.registro(id,modalidad,expediente_id,actividad_id,cuenta_id,turno_id,"
                         + "nivel_apoyo_id,fecha_hora,inicio_captura,fin_captura,estado,origen,oportunidad,no_quiso,participo) "
@@ -256,5 +264,12 @@ class ResidentesTest {
                         + "JOIN catalogo.nivel_apoyo n ON n.codigo='INDEPENDIENTE' "
                         + "JOIN catalogo.escala_apoyo es ON es.id=n.escala_id AND es.vigente=TRUE WHERE e.id=?",
                 codigo, turno, marca, marca, marca, UUID.fromString("00000000-0000-0000-0000-000000000001"));
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class RelojFijo {
+        @Bean @Primary Clock relojPrueba() {
+            return Clock.fixed(Instant.parse("2026-11-15T17:00:00Z"), LIMA);
+        }
     }
 }
