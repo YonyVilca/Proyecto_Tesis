@@ -47,6 +47,11 @@ class AccesoTest {
         assertEquals("{\"mensaje\":\"Usuario o contraseña incorrectos\"}", incorrecta.getResponse().getContentAsString());
     }
 
+    @Test void rutaErrorSinTokenNoSeConfundeConFaltaDeAutenticacion() throws Exception {
+        mvc.perform(get("/error")).andExpect(resultado ->
+                assertNotEquals(401, resultado.getResponse().getStatus()));
+    }
+
     @Test void cuentaDesactivadaInvalidaSesionExistenteYNoPermiteIniciar() throws Exception {
         String token = iniciar("cuidador2", "desarrollo123");
         jdbc.update("UPDATE residentes.cuenta_acceso SET activa=false WHERE usuario='cuidador2'");
