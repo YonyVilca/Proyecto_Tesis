@@ -79,9 +79,10 @@ public class RepositorioRegistrosJdbc implements RepositorioRegistros {
             boolean existe = Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM registro.registro WHERE id=?)", Boolean.class, codigo));
             return existe ? Optional.of(false) : Optional.empty();
         }
-        jdbc.update("INSERT INTO comun.bitacora(id,tipo_entidad,identificador_entidad,campo,valor_anterior,valor_nuevo,motivo,autor_id,fecha_hora) "
+        int asientos = jdbc.update("INSERT INTO comun.bitacora(id,tipo_entidad,identificador_entidad,campo,valor_anterior,valor_nuevo,motivo,autor_id,fecha_hora) "
                 + "SELECT ?, 'REGISTRO', ?, 'estado', 'CONFIRMADO', 'ANULADO', ?, c.id, ? FROM residentes.cuenta_acceso c WHERE c.codigo=?",
                 asiento.getCodigo(), codigo, motivo, asiento.getFechaHora().atZone(LIMA).toOffsetDateTime(), autor.getCodigo());
+        if (asientos != 1) throw new IllegalStateException("La anulación no pudo asentarse en la bitácora");
         return Optional.of(true);
     }
 

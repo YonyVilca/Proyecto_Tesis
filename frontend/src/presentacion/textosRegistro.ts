@@ -15,3 +15,14 @@ export const MOTIVOS_SIN_OPORTUNIDAD: Array<[MotivoSinOportunidad, string]> = [
   ['ENFERMO_O_INDISPUESTO', 'Enfermo o indispuesto'],
   ['OTRO', 'Otro'],
 ];
+
+export const NOMBRES_TURNO: Record<string, string> = {
+  M: 'Mañana',
+  T: 'Tarde',
+  MT: 'Mañana y tarde',
+  GC: 'Guardia completa',
+  GD: 'Guardia diurna',
+  N: 'Noche',
+  GN: 'Guardia nocturna',
+  D: 'Descanso',
+};

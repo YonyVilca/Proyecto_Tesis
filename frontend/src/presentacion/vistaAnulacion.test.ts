@@ -4,7 +4,7 @@ import type { RegistroAnulableVisible, TarjetaResidenteVisible } from '../infrae
 import { mostrarAccionAnulacion, mostrarVistaAnulacion } from './vistaAnulacion';
 
 const residentes: TarjetaResidenteVisible[] = [{ codigo: 'exp-sintetico', nombreVisible: 'Residente Ficticia', iniciales: 'RF', color: '#abcdef', actividades: [] }];
-const registros: RegistroAnulableVisible[] = [{ codigo: '00000000-0000-0000-0000-000000000011', actividad: 'Vestirse', autor: 'Cuidador Uno', turno: 'M', fechaHora: '2026-12-01T09:30:00-05:00', estado: 'CONFIRMADO', motivoAnulacion: null }];
+const registros: RegistroAnulableVisible[] = [{ codigo: '00000000-0000-0000-0000-000000000011', actividad: 'Vestirse', autor: 'Cuidador Uno', turno: 'N', fechaHora: '2026-12-01T09:30:00-05:00', estado: 'CONFIRMADO', motivoAnulacion: null }];
 
 describe('vista de anulación (RF-03, RF-94)', () => {
   it('lista los registros del día y exige motivo con aviso junto al botón', async () => {
@@ -13,7 +13,7 @@ describe('vista de anulación (RF-03, RF-94)', () => {
     mostrarVistaAnulacion(document.querySelector('main')!, residentes, listar, vi.fn());
     await vi.waitFor(() => expect(document.querySelector('.lista-registros-anulacion')?.textContent).toContain('Vestirse'));
     expect(listar).toHaveBeenCalledWith('exp-sintetico', expect.any(String));
-    document.querySelector<HTMLButtonElement>('button')!.click();
+    document.querySelector<HTMLButtonElement>('.lista-registros-anulacion button')!.click();
     const fila = document.querySelector('li')!;
     expect(fila.querySelector('[role="alert"]')?.textContent).toContain('motivo');
     expect(fila.querySelector('button')?.textContent).toBe('Anular');
@@ -38,5 +38,25 @@ describe('vista de anulación (RF-03, RF-94)', () => {
     expect(contenedor.textContent).not.toContain('Anular registros');
     mostrarAccionAnulacion(contenedor, 'COORDINADORA', cargar, vi.fn(), vi.fn());
     expect(contenedor.textContent).toContain('Anular registros');
+  });
+});
+
+
+describe('navegación y presentación del turno', () => {
+  it('vuelve a la pantalla con el botón «Anular registros»', async () => {
+    document.body.innerHTML = '<main></main>';
+    const contenedor = document.querySelector('main')!;
+    mostrarAccionAnulacion(contenedor, 'COORDINADORA', vi.fn().mockResolvedValue(residentes), vi.fn().mockResolvedValue(registros), vi.fn());
+    contenedor.querySelector('button')!.click();
+    await vi.waitFor(() => expect(contenedor.querySelector('.vista-anulacion')).not.toBeNull());
+    contenedor.querySelector('.vista-anulacion > button')!.click();
+    expect(contenedor.textContent).toContain('Anular registros');
+    expect(contenedor.querySelector('.vista-anulacion')).toBeNull();
+  });
+
+  it('muestra N como «Noche»', async () => {
+    document.body.innerHTML = '<main></main>';
+    mostrarVistaAnulacion(document.querySelector('main')!, residentes, vi.fn().mockResolvedValue(registros), vi.fn());
+    await vi.waitFor(() => expect(document.querySelector('.lista-registros-anulacion')?.textContent).toContain('Turno Noche'));
   });
 });

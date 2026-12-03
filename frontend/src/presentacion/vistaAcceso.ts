@@ -25,11 +25,11 @@ async function procesarPendientes(): Promise<void> {
     if (error instanceof ErrorAutenticacion) {
       if (registrando) {
         await actualizarEstadoEnvio();
-        if (estadoEnvio?.isConnected) estadoEnvio.textContent = 'Tu sesión expiró; vuelve a ingresar para enviar lo pendiente';
+        if (estadoEnvio?.isConnected) estadoEnvio.textContent = 'Debes ingresar de nuevo para enviar lo pendiente';
         return;
       }
       if (sesionMostrada) renderizarFinal(sesionMostrada, turnoMostrado ?? { tipo: 'D', inicioVentana: new Date().toISOString(), finVentana: new Date().toISOString() },
-        await almacen.obtenerDatosTurno(), true, 'Tu sesión expiró; vuelve a ingresar para enviar lo pendiente');
+        await almacen.obtenerDatosTurno(), true, 'Debes ingresar de nuevo para enviar lo pendiente');
       await actualizarEstadoEnvio();
       return;
     }
@@ -84,7 +84,7 @@ async function abrirConSesion(sesion: SesionLocal): Promise<void> {
     await motorEnvio.enviarPendientes();
   } catch (error) {
     if (error instanceof ErrorAutenticacion) {
-      mostrarIngreso('Tu sesión expiró; vuelve a ingresar');
+      mostrarIngreso('Debes ingresar de nuevo');
       return;
     }
     if (!(error instanceof ErrorRed)) throw error;
@@ -305,7 +305,7 @@ async function cargarTablero(contenedor: HTMLElement): Promise<void> {
     if (!contenedor.isConnected) return;
     if (error instanceof ErrorAutenticacion) {
       await almacen.borrarSesion();
-      mostrarIngreso('Tu sesión expiró; vuelve a ingresar');
+      mostrarIngreso('Debes ingresar de nuevo');
       return;
     }
     contenedor.replaceChildren();

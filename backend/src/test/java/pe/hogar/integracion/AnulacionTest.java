@@ -52,7 +52,9 @@ class AnulacionTest {
 
     @BeforeEach void prepararRegistroSintetico() {
         jdbc.execute("DROP TRIGGER IF EXISTS trg_test_falla_bitacora ON comun.bitacora");
+        jdbc.execute("DROP TRIGGER IF EXISTS trg_test_desaparece_autor ON registro.registro");
         jdbc.execute("DROP FUNCTION IF EXISTS comun.test_falla_bitacora()");
+        jdbc.execute("DROP FUNCTION IF EXISTS comun.test_desaparece_autor()");
         jdbc.update("DELETE FROM comun.bitacora WHERE identificador_entidad=?", REGISTRO);
         jdbc.update("DELETE FROM registro.registro_paso WHERE registro_id=?", REGISTRO);
         jdbc.update("DELETE FROM registro.registro WHERE id=?", REGISTRO);
@@ -137,6 +139,22 @@ class AnulacionTest {
                 .content("{\"motivo\":\"Fallo\"}")));
         assertEquals("CONFIRMADO", jdbc.queryForObject("SELECT estado::text FROM registro.registro WHERE id=?", String.class, REGISTRO));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM comun.bitacora WHERE identificador_entidad=?", Integer.class, REGISTRO));
+    }
+
+    @Test void cuentaCoordinadoraInexistenteRevierteLaAnulacionSinAsiento() throws Exception {
+        String token = iniciar("coordinadora");
+        jdbc.execute("CREATE FUNCTION comun.test_desaparece_autor() RETURNS trigger LANGUAGE plpgsql AS $$ "
+                + "BEGIN UPDATE residentes.cuenta_acceso SET codigo='COO-X' WHERE codigo='COO-01'; RETURN NEW; END $$");
+        jdbc.execute("CREATE TRIGGER trg_test_desaparece_autor BEFORE UPDATE ON registro.registro "
+                + "FOR EACH ROW WHEN (NEW.estado='ANULADO') EXECUTE FUNCTION comun.test_desaparece_autor()");
+        try {
+            assertThrows(Exception.class, () -> anular(token, "Cuenta inexistente").andReturn());
+            assertEquals("CONFIRMADO", jdbc.queryForObject("SELECT estado::text FROM registro.registro WHERE id=?", String.class, REGISTRO));
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM comun.bitacora WHERE identificador_entidad=?", Integer.class, REGISTRO));
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS trg_test_desaparece_autor ON registro.registro");
+            jdbc.execute("DROP FUNCTION IF EXISTS comun.test_desaparece_autor()");
+        }
     }
 
     private org.springframework.test.web.servlet.ResultActions anular(String token, String motivo) throws Exception {
