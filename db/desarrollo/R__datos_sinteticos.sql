@@ -1,9 +1,23 @@
--- D-34, D-45, RNF-28, RNF-23; HU-50, HU-52; RF-04, RF-06, RF-07, RF-64, RF-65, RF-67, RF-69.
+-- D-34, D-45, RB-10, RNF-36, RNF-28, RNF-23; HU-50, HU-52; RF-04, RF-06, RF-07, RF-64, RF-65, RF-67, RF-69.
 -- DC-01, DC-02; ER-01 a ER-03 (DD-14). Semilla sintética para desarrollo y pruebas.
 
 INSERT INTO catalogo.eje (codigo, nombre)
 VALUES ('A', 'Actividades básicas de la vida diaria')
 ON CONFLICT DO NOTHING;
+
+INSERT INTO comun.parametro (id, clave, valor, descripcion)
+VALUES
+  (gen_random_uuid(), 'analisis.ventana_n', 10, 'Cantidad de registros recientes considerados para evaluar el avance.'),
+  (gen_random_uuid(), 'analisis.minimo_registros', 5, 'Cantidad mínima de registros para calcular un indicador de avance.'),
+  (gen_random_uuid(), 'analisis.criterio_dominio', 3, 'Registros consecutivos que debe cumplir el criterio para considerar dominada una actividad.'),
+  (gen_random_uuid(), 'analisis.umbral_cobertura', 0.6, 'Proporción mínima de oportunidades registradas para concluir con datos suficientes.'),
+  (gen_random_uuid(), 'analisis.epsilon_estancamiento', 0.005, 'Cambio mínimo del promedio para considerar que existe progreso.'),
+  (gen_random_uuid(), 'analisis.techo_estancamiento', 0.9, 'Nivel máximo del promedio para evaluar estancamiento.'),
+  (gen_random_uuid(), 'analisis.ventana_tendencia', 30, 'Cantidad de registros recientes para estimar la tendencia.'),
+  (gen_random_uuid(), 'analisis.sin_oportunidad_minimo', 3, 'Cantidad mínima de registros sin oportunidad para evaluar su proporción.'),
+  (gen_random_uuid(), 'analisis.sin_oportunidad_proporcion', 0.3, 'Proporción de registros sin oportunidad para declarar la actividad sin oportunidad.'),
+  (gen_random_uuid(), 'analisis.ventana_negativas_dias', 7, 'Cantidad de días considerados para detectar negativas recientes.')
+ON CONFLICT (clave) DO NOTHING;
 
 INSERT INTO catalogo.subgrupo (eje_id, codigo, nombre)
 SELECT e.id, 'A1', 'Higiene personal'

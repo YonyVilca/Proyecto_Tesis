@@ -91,6 +91,18 @@ class ResidentesTest {
     }
 
     @Test
+    void cuidadorAutenticadoRecibeLasTarjetasDeLosTresResidentesSinteticos() throws Exception {
+        String token = iniciar("cuidador1");
+
+        mvc.perform(get("/api/residentes").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].codigo").value("00000000-0000-0000-0000-000000000001"))
+                .andExpect(jsonPath("$[1].codigo").value("00000000-0000-0000-0000-000000000002"))
+                .andExpect(jsonPath("$[2].codigo").value("00000000-0000-0000-0000-000000000003"))
+                .andExpect(jsonPath("$.length()").value(3));
+    }
+
+    @Test
     void devuelveFundamentoYRegistrosOrigenParaLaActividadSeleccionada() throws Exception {
         String token = iniciar("cuidador1");
         JsonNode tarjetas = json.readTree(mvc.perform(get("/api/residentes")
