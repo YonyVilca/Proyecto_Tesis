@@ -1,4 +1,4 @@
--- D-34, RNF-28, RNF-23; HU-50, HU-52; RF-04, RF-06, RF-07, RF-64, RF-65, RF-67.
+-- D-34, D-45, RNF-28, RNF-23; HU-50, HU-52; RF-04, RF-06, RF-07, RF-64, RF-65, RF-67, RF-69.
 -- DC-01, DC-02; ER-01 a ER-03 (DD-14). Semilla sintética para desarrollo y pruebas.
 
 INSERT INTO catalogo.eje (codigo, nombre)
@@ -10,10 +10,56 @@ SELECT e.id, 'A1', 'Higiene personal'
 FROM catalogo.eje e WHERE e.codigo = 'A'
 ON CONFLICT DO NOTHING;
 
+INSERT INTO catalogo.subgrupo (eje_id, codigo, nombre)
+SELECT e.id, v.codigo, v.nombre
+FROM catalogo.eje e
+CROSS JOIN (VALUES ('A2', 'Vestido y arreglo personal'), ('A3', 'Alimentación')) AS v(codigo, nombre)
+WHERE e.codigo = 'A'
+ON CONFLICT DO NOTHING;
+
 INSERT INTO catalogo.actividad
   (subgrupo_id, codigo, nombre, modalidad, banda, frecuencia_esperada, secuencia_relevante)
 SELECT s.id, 'A-02', 'Ducharse', 'PASOS', 'DIARIA', 1, TRUE
 FROM catalogo.subgrupo s WHERE s.codigo = 'A1'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO catalogo.actividad
+  (subgrupo_id, codigo, nombre, modalidad, banda, frecuencia_esperada, secuencia_relevante)
+SELECT s.id, v.codigo, v.nombre, 'PASOS', 'DIARIA', 1, TRUE
+FROM catalogo.subgrupo s
+JOIN (VALUES
+  ('A1', 'A-01', 'Lavarse las manos y la cara'),
+  ('A2', 'A-05', 'Vestirse'),
+  ('A3', 'A-08', 'Tomar el desayuno')
+) AS v(subgrupo_codigo, codigo, nombre) ON s.codigo = v.subgrupo_codigo
+ON CONFLICT DO NOTHING;
+
+INSERT INTO catalogo.plantilla_pasos (actividad_id, version, vigencia_desde, vigencia_hasta)
+SELECT a.id, 1, DATE '2026-01-01', NULL
+FROM catalogo.actividad a
+WHERE a.codigo IN ('A-01', 'A-05', 'A-08')
+ON CONFLICT DO NOTHING;
+
+INSERT INTO catalogo.paso (plantilla_id, orden, descripcion, critico)
+SELECT p.id, v.orden, v.descripcion, v.critico
+FROM catalogo.plantilla_pasos p
+JOIN catalogo.actividad a ON a.id = p.actividad_id
+JOIN (VALUES
+  ('A-01', 1::SMALLINT, 'Abre el caño y moja las manos y la cara', FALSE),
+  ('A-01', 2::SMALLINT, 'Se enjabona las manos', TRUE),
+  ('A-01', 3::SMALLINT, 'Se enjuaga las manos y la cara', FALSE),
+  ('A-01', 4::SMALLINT, 'Se seca las manos y la cara con una toalla', FALSE),
+  ('A-05', 1::SMALLINT, 'Selecciona la ropa que va a usar', FALSE),
+  ('A-05', 2::SMALLINT, 'Se coloca la ropa interior', FALSE),
+  ('A-05', 3::SMALLINT, 'Se coloca la prenda superior', FALSE),
+  ('A-05', 4::SMALLINT, 'Se coloca la prenda inferior', TRUE),
+  ('A-05', 5::SMALLINT, 'Se coloca el calzado', FALSE),
+  ('A-08', 1::SMALLINT, 'Se sienta en el lugar dispuesto para desayunar', FALSE),
+  ('A-08', 2::SMALLINT, 'Toma los alimentos servidos para el desayuno', TRUE),
+  ('A-08', 3::SMALLINT, 'Lleva los alimentos a la boca y los mastica', FALSE),
+  ('A-08', 4::SMALLINT, 'Bebe la bebida servida', FALSE)
+) AS v(codigo, orden, descripcion, critico) ON a.codigo = v.codigo
+WHERE p.version = 1
 ON CONFLICT DO NOTHING;
 
 INSERT INTO catalogo.plantilla_pasos (actividad_id, version, vigencia_desde, vigencia_hasta)
@@ -100,4 +146,23 @@ FROM (VALUES
 ) AS v(actividad_residente_id, expediente_id)
 JOIN residentes.expediente e ON e.id = v.expediente_id::UUID
 JOIN catalogo.actividad a ON a.codigo = 'A-02'
+ON CONFLICT DO NOTHING;
+
+INSERT INTO residentes.actividad_residente
+  (id, expediente_id, actividad_id, estado, motivo_no_corresponde, vigencia_desde)
+SELECT v.actividad_residente_id::UUID, e.id, a.id, v.estado::comun.estado_actividad_residente,
+       v.motivo::comun.motivo_no_corresponde, DATE '2026-01-01'
+FROM (VALUES
+  ('00000000-0000-0000-0000-000000000104', '00000000-0000-0000-0000-000000000001', 'A-01', 'PRIORITARIA', NULL),
+  ('00000000-0000-0000-0000-000000000105', '00000000-0000-0000-0000-000000000001', 'A-05', 'PRIORITARIA', NULL),
+  ('00000000-0000-0000-0000-000000000106', '00000000-0000-0000-0000-000000000001', 'A-08', 'MANTENIMIENTO', NULL),
+  ('00000000-0000-0000-0000-000000000107', '00000000-0000-0000-0000-000000000002', 'A-01', 'PRIORITARIA', NULL),
+  ('00000000-0000-0000-0000-000000000108', '00000000-0000-0000-0000-000000000002', 'A-05', 'MANTENIMIENTO', NULL),
+  ('00000000-0000-0000-0000-000000000109', '00000000-0000-0000-0000-000000000002', 'A-08', 'NO_CORRESPONDE', 'CONDICION_DE_SALUD_PERMANENTE'),
+  ('00000000-0000-0000-0000-000000000110', '00000000-0000-0000-0000-000000000003', 'A-01', 'PRIORITARIA', NULL),
+  ('00000000-0000-0000-0000-000000000111', '00000000-0000-0000-0000-000000000003', 'A-05', 'PRIORITARIA', NULL),
+  ('00000000-0000-0000-0000-000000000112', '00000000-0000-0000-0000-000000000003', 'A-08', 'PRIORITARIA', NULL)
+) AS v(actividad_residente_id, expediente_id, codigo_actividad, estado, motivo)
+JOIN residentes.expediente e ON e.id = v.expediente_id::UUID
+JOIN catalogo.actividad a ON a.codigo = v.codigo_actividad
 ON CONFLICT DO NOTHING;
