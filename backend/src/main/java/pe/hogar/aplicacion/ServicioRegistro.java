@@ -162,6 +162,7 @@ public class ServicioRegistro implements IRegistro {
     }
 
     /** Anulación reservada a coordinación y asentada junto al cambio (RF-03, RF-94, RNF-24, PD-15). */
+    @Transactional
     @Override public void anularRegistro(UUID codigo, String motivo, CuentaAcceso cuenta) {
         if (cuenta.getRol() != Rol.COORDINADORA)
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);

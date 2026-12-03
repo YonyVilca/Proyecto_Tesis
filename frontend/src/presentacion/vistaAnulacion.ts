@@ -1,6 +1,7 @@
 import type { TarjetaResidenteVisible } from '../infraestructura/api';
 import type { RegistroAnulableVisible } from '../infraestructura/api';
 import type { SesionLocal } from '../infraestructura/almacenLocal';
+import { NOMBRES_TURNO } from './textosRegistro';
 
 export function mostrarAccionAnulacion(contenedor: HTMLElement, rol: SesionLocal['cuenta']['rol'],
   cargarResidentes: () => Promise<TarjetaResidenteVisible[]>, listar: (residente: string, fecha: string) => Promise<RegistroAnulableVisible[]>,
@@ -8,7 +9,7 @@ export function mostrarAccionAnulacion(contenedor: HTMLElement, rol: SesionLocal
   if (rol !== 'COORDINADORA') return;
   const boton = document.createElement('button'); boton.type = 'button'; boton.textContent = 'Anular registros';
   boton.addEventListener('click', () => {
-    void cargarResidentes().then((residentes) => { contenedor.replaceChildren(); mostrarVistaAnulacion(contenedor, residentes, listar, anular); })
+    void cargarResidentes().then((residentes) => { contenedor.replaceChildren(); mostrarVistaAnulacion(contenedor, residentes, listar, anular, () => { contenedor.replaceChildren(); mostrarAccionAnulacion(contenedor, rol, cargarResidentes, listar, anular); }); })
       .catch(() => { contenedor.textContent = 'No se pudieron cargar los residentes.'; });
   });
   contenedor.append(boton);
@@ -16,8 +17,11 @@ export function mostrarAccionAnulacion(contenedor: HTMLElement, rol: SesionLocal
 
 /** Pantalla en línea para la coordinadora (RF-03, RF-94, AD-07, SD-06). */
 export function mostrarVistaAnulacion(contenedor: HTMLElement, residentes: TarjetaResidenteVisible[],
-  listar: (residente: string, fecha: string) => Promise<RegistroAnulableVisible[]>, anular: (codigo: string, motivo: string) => Promise<void>): void {
+  listar: (residente: string, fecha: string) => Promise<RegistroAnulableVisible[]>, anular: (codigo: string, motivo: string) => Promise<void>, volverAtras: () => void = () => {}): void {
   const section = document.createElement('section'); section.className = 'vista-anulacion';
+  const volver = document.createElement('button'); volver.type = 'button'; volver.textContent = 'Volver';
+  volver.addEventListener('click', volverAtras);
+  section.append(volver);
   const titulo = document.createElement('h2'); titulo.textContent = 'Anular registros'; section.append(titulo);
   const residente = document.createElement('select'); residente.setAttribute('aria-label', 'Residente');
   residentes.forEach((item) => { const option = document.createElement('option'); option.value = item.codigo; option.textContent = item.nombreVisible; residente.append(option); });
@@ -29,7 +33,7 @@ export function mostrarVistaAnulacion(contenedor: HTMLElement, residentes: Tarje
     try {
       for (const registro of await listar(residente.value, fecha.value)) {
         const fila = document.createElement('li');
-        fila.append(document.createTextNode(`${registro.actividad} · ${registro.autor} · Turno ${registro.turno} · ${new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' }).format(new Date(registro.fechaHora))} · `));
+        fila.append(document.createTextNode(`${registro.actividad} · ${registro.autor} · Turno ${NOMBRES_TURNO[registro.turno] ?? registro.turno} · ${new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' }).format(new Date(registro.fechaHora))} · `));
         if (registro.estado === 'ANULADO') { fila.append(document.createTextNode(`Anulado: ${registro.motivoAnulacion ?? ''}`)); lista.append(fila); continue; }
         fila.append(document.createTextNode(registro.estado));
         const motivo = document.createElement('input'); motivo.type = 'text'; motivo.required = true; motivo.placeholder = 'Motivo obligatorio'; motivo.setAttribute('aria-label', 'Motivo de anulación');
