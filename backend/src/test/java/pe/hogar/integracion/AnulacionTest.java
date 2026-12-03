@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -155,6 +156,40 @@ class AnulacionTest {
             jdbc.execute("DROP TRIGGER IF EXISTS trg_test_desaparece_autor ON registro.registro");
             jdbc.execute("DROP FUNCTION IF EXISTS comun.test_desaparece_autor()");
         }
+    }
+
+    @Test void coordinadoraDescargaCsvConCuidadorYCuidadorRecibe403() throws Exception {
+        String coordinadora = iniciar("coordinadora");
+        var respuesta = mvc.perform(get("/api/mediciones.csv").header("Authorization", "Bearer " + coordinadora))
+                .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .content().contentType("text/csv;charset=UTF-8"))
+                .andReturn().getResponse();
+        String csv = respuesta.getContentAsString(StandardCharsets.UTF_8);
+        String[] lineas = csv.split("\\r\\n");
+        assertEquals("\uFEFFregistro,cuidador,actividad,modalidad,turno,origen,inicio_captura,fin_captura,segundos,oportunidad,no_quiso,campos_modificados,sin_cambios",
+                lineas[0]);
+        assertEquals(2, lineas.length);
+        org.junit.jupiter.api.Assertions.assertTrue(lineas[1].contains(",cuidador1,"));
+        org.junit.jupiter.api.Assertions.assertTrue(lineas[1].contains("2026-11-15T11:50:00-05:00"));
+        org.junit.jupiter.api.Assertions.assertEquals("attachment; filename=\"mediciones_2026-11-15.csv\"",
+                respuesta.getHeader("Content-Disposition"));
+
+        String cuidador = iniciar("cuidador1");
+        mvc.perform(get("/api/mediciones.csv").header("Authorization", "Bearer " + cuidador))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test void exportacionFiltraPorInicioDeCapturaEnHoraDeLima() throws Exception {
+        String token = iniciar("coordinadora");
+        var dentro = mvc.perform(get("/api/mediciones.csv").param("desde", FECHA_CORTE.toString())
+                        .param("hasta", FECHA_CORTE.toString()).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertEquals(2, dentro.getContentAsString(StandardCharsets.UTF_8).split("\\r\\n").length);
+
+        var fuera = mvc.perform(get("/api/mediciones.csv").param("desde", FECHA_CORTE.plusDays(1).toString())
+                        .param("hasta", FECHA_CORTE.plusDays(2).toString()).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertEquals(1, fuera.getContentAsString(StandardCharsets.UTF_8).split("\\r\\n").length);
     }
 
     private org.springframework.test.web.servlet.ResultActions anular(String token, String motivo) throws Exception {

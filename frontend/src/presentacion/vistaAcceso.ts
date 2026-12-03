@@ -1,4 +1,4 @@
-import { cerrarSesion, declararTurno, enviarRegistroPendiente, enviarTurnoPendiente, ErrorApi, ErrorAutenticacion, ErrorRed, iniciarSesion, obtenerDatosTurno, obtenerFundamentoResidente, obtenerResidentes, obtenerTurnoVigente, listarRegistrosDia, anularRegistro } from '../infraestructura/api';
+import { cerrarSesion, declararTurno, enviarRegistroPendiente, enviarTurnoPendiente, ErrorApi, ErrorAutenticacion, ErrorRed, iniciarSesion, obtenerDatosTurno, obtenerFundamentoResidente, obtenerResidentes, obtenerTurnoVigente, listarRegistrosDia, anularRegistro, descargarMediciones } from '../infraestructura/api';
 import { AlmacenLocal, type DatosTurnoLocal, type SesionLocal, type TurnoLocal } from '../infraestructura/almacenLocal';
 import { TurnoDeclarado, type TipoTurno } from '../dominio/turno';
 import { recuperarTurnoAlAbrir } from './flujoApertura';
@@ -340,7 +340,7 @@ function mostrarTableroCoordinadora(sesion: SesionLocal): void {
   encabezado.append(crear('h1', 'Hogar'), crear('p', `Hola, ${sesion.cuenta.nombreCompleto}.`, 'subtitulo'));
   const tablero = crear('div', '', 'tablero-contenedor');
   const acciones = crear('section', '', 'acciones');
-  mostrarAccionAnulacion(acciones, sesion.cuenta.rol, obtenerResidentes, listarRegistrosDia, anularRegistro);
+  mostrarAccionAnulacion(acciones, sesion.cuenta.rol, obtenerResidentes, listarRegistrosDia, anularRegistro, descargarMediciones);
   const salir = crear('button', 'Cerrar sesión', 'secundario');
   salir.addEventListener('click', () => {
     salir.disabled = true;

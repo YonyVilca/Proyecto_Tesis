@@ -60,3 +60,24 @@ describe('navegación y presentación del turno', () => {
     await vi.waitFor(() => expect(document.querySelector('.lista-registros-anulacion')?.textContent).toContain('Turno Noche'));
   });
 });
+
+
+describe('exportación de mediciones (RF-98)', () => {
+  it('muestra «Exportar mediciones» solo a la coordinadora', () => {
+    document.body.innerHTML = '<main></main>';
+    const contenedor = document.querySelector('main')!;
+    const descargar = vi.fn().mockResolvedValue(undefined);
+    mostrarAccionAnulacion(contenedor, 'CUIDADOR', vi.fn(), vi.fn(), vi.fn(), descargar);
+    expect(contenedor.textContent).not.toContain('Exportar mediciones');
+    mostrarAccionAnulacion(contenedor, 'COORDINADORA', vi.fn(), vi.fn(), vi.fn(), descargar);
+    expect(contenedor.textContent).toContain('Exportar mediciones');
+  });
+
+  it('muestra un aviso en el panel cuando falla la descarga', async () => {
+    document.body.innerHTML = '<main></main>';
+    const contenedor = document.querySelector('main')!;
+    mostrarAccionAnulacion(contenedor, 'COORDINADORA', vi.fn(), vi.fn(), vi.fn(), vi.fn().mockRejectedValue(new Error('Fallo')));
+    contenedor.querySelector<HTMLButtonElement>('button:nth-of-type(2)')!.click();
+    await vi.waitFor(() => expect(contenedor.querySelector('[role="alert"]')?.textContent).toContain('No se pudieron exportar'));
+  });
+});
