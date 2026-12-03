@@ -55,6 +55,24 @@ export async function anularRegistro(codigo: string, motivo: string): Promise<vo
   });
 }
 
+
+/** Descarga las mediciones de captura como CSV (RF-98). */
+export async function descargarMediciones(): Promise<void> {
+  const sesion = await sesionActiva();
+  const respuesta = await fetchConToken('/api/mediciones.csv', sesion.token);
+  const archivo = await respuesta.blob();
+  const enlace = document.createElement('a');
+  const url = URL.createObjectURL(archivo);
+  const nombre = respuesta.headers.get('Content-Disposition')?.match(/filename="?([^";]+)"?/i)?.[1]
+    ?? 'mediciones.csv';
+  enlace.href = url;
+  enlace.download = nombre;
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 /** Inicia sesión y guarda el token Bearer en el almacén del teléfono (RF-01, RF-02, DC-06). */
 export async function iniciarSesion(usuario: string, contrasena: string): Promise<SesionLocal> {
   let respuesta: Response;

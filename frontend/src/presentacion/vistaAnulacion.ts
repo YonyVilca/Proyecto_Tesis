@@ -5,14 +5,22 @@ import { NOMBRES_TURNO } from './textosRegistro';
 
 export function mostrarAccionAnulacion(contenedor: HTMLElement, rol: SesionLocal['cuenta']['rol'],
   cargarResidentes: () => Promise<TarjetaResidenteVisible[]>, listar: (residente: string, fecha: string) => Promise<RegistroAnulableVisible[]>,
-  anular: (codigo: string, motivo: string) => Promise<void>): void {
+  anular: (codigo: string, motivo: string) => Promise<void>, descargar: () => Promise<void> = async () => {}): void {
   if (rol !== 'COORDINADORA') return;
   const boton = document.createElement('button'); boton.type = 'button'; boton.textContent = 'Anular registros';
   boton.addEventListener('click', () => {
-    void cargarResidentes().then((residentes) => { contenedor.replaceChildren(); mostrarVistaAnulacion(contenedor, residentes, listar, anular, () => { contenedor.replaceChildren(); mostrarAccionAnulacion(contenedor, rol, cargarResidentes, listar, anular); }); })
+    void cargarResidentes().then((residentes) => { contenedor.replaceChildren(); mostrarVistaAnulacion(contenedor, residentes, listar, anular, () => { contenedor.replaceChildren(); mostrarAccionAnulacion(contenedor, rol, cargarResidentes, listar, anular, descargar); }); })
       .catch(() => { contenedor.textContent = 'No se pudieron cargar los residentes.'; });
   });
-  contenedor.append(boton);
+  const botonExportar = document.createElement('button'); botonExportar.type = 'button'; botonExportar.textContent = 'Exportar mediciones';
+  const avisoExportacion = document.createElement('span'); avisoExportacion.className = 'error'; avisoExportacion.setAttribute('role', 'alert');
+  botonExportar.addEventListener('click', () => {
+    botonExportar.disabled = true;
+    avisoExportacion.textContent = '';
+    void descargar().catch(() => { avisoExportacion.textContent = 'No se pudieron exportar las mediciones.'; })
+      .finally(() => { botonExportar.disabled = false; });
+  });
+  contenedor.append(boton, botonExportar, avisoExportacion);
 }
 
 /** Pantalla en línea para la coordinadora (RF-03, RF-94, AD-07, SD-06). */
