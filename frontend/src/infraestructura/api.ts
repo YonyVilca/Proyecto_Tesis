@@ -90,15 +90,15 @@ export async function iniciarSesion(usuario: string, contrasena: string): Promis
   return sesion;
 }
 
+/** Cuenta los envíos locales pendientes de la cuenta activa (RF-13, RF-28). */
+export async function contarPendientes(): Promise<{ registros: number; turnos: number }> {
+  const [registros, turnos] = await Promise.all([almacen.obtenerPendientes(), almacen.obtenerTurnosPendientes()]);
+  return { registros: registros.length, turnos: turnos.length };
+}
+
 /** Revoca la sesión en el servidor y elimina el token local (RF-01, RF-02). */
 export async function cerrarSesion(): Promise<boolean> {
   const sesion = await sesionActiva();
-  const [registrosPendientes, turnosPendientes] = await Promise.all([
-    almacen.obtenerPendientes(), almacen.obtenerTurnosPendientes(),
-  ]);
-  if (registrosPendientes.length || turnosPendientes.length) {
-    window.alert(`Tienes ${registrosPendientes.length} registros sin enviar; se enviarán cuando vuelvas a entrar con tu usuario`);
-  }
   if (!navigator.onLine) { await almacen.borrarSesion(); return false; }
   let respuesta: Response;
   try {
