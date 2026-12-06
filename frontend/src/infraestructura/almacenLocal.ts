@@ -11,6 +11,7 @@ export interface SesionLocal {
 /** Registro local para recuperar el turno mientras el dispositivo está sin señal (D-67). */
 export interface TurnoLocal {
   codigo: string;
+  cuenta: string;
   tipo: TipoTurno;
   declaradoEn: string;
   encadenados: TipoTurno[];
@@ -28,7 +29,7 @@ export interface DatosTurnoLocal {
   ultimosRegistros: unknown[];
 }
 
-/** Contrato de almacenamiento local de la PWA (DC-06, RF-02, RF-101, D-67). */
+/** Contrato de almacenamiento local de la PWA, aislado por cuenta (DC-06, RF-02, RF-13, RF-28, RF-101, D-67). */
 export interface IAlmacenLocal {
   guardarSesion(sesion: SesionLocal): Promise<void>;
   obtenerSesion(): Promise<SesionLocal | undefined>;
@@ -53,14 +54,14 @@ export interface IAlmacenLocal {
 interface HogarDB extends DBSchema {
   sesiones: { key: 'actual'; value: SesionLocal };
   turnos: { key: string; value: TurnoLocal };
-  datos: { key: 'actual'; value: DatosTurnoLocal };
+  datos: { key: string; value: DatosTurnoLocal };
   registros: { key: string; value: RegistroDatos };
 }
 
 const DB_NOMBRE = 'hogar-local';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
-/** IndexedDB persistente del dispositivo (DC-06, RF-02, RF-101, D-67). */
+/** IndexedDB persistente del dispositivo (DC-06, RF-02, RF-13, RF-28, RF-101, D-67). */
 export class AlmacenLocal implements IAlmacenLocal {
   private db?: Promise<IDBPDatabase<HogarDB>>;
 
@@ -68,11 +69,17 @@ export class AlmacenLocal implements IAlmacenLocal {
 
   private abrir(): Promise<IDBPDatabase<HogarDB>> {
     this.db ??= openDB<HogarDB>(this.nombreDb, DB_VERSION, {
-      upgrade(base) {
+      upgrade(base, oldVersion, _newVersion, transaction) {
         if (!base.objectStoreNames.contains('sesiones')) base.createObjectStore('sesiones');
         if (!base.objectStoreNames.contains('turnos')) base.createObjectStore('turnos');
         if (!base.objectStoreNames.contains('datos')) base.createObjectStore('datos');
         if (!base.objectStoreNames.contains('registros')) base.createObjectStore('registros');
+        if (oldVersion > 0 && oldVersion < 3) {
+          // El esquema anterior no guardaba la cuenta y aún no había uso real; no se pierde información atribuible.
+          transaction.objectStore('turnos').clear();
+          transaction.objectStore('datos').clear();
+          transaction.objectStore('registros').clear();
+        }
       },
     });
     return this.db;
@@ -95,9 +102,11 @@ export class AlmacenLocal implements IAlmacenLocal {
   }
 
   async obtenerTurnoVigente(ahora: Date): Promise<TurnoLocal | undefined> {
+    const cuenta = (await this.obtenerSesion())?.cuenta.codigo;
+    if (!cuenta) return undefined;
     const turnos = await (await this.abrir()).getAll('turnos');
     const instante = ahora.getTime();
-    return turnos.filter((turno) => turno.tipo !== 'D'
+    return turnos.filter((turno) => turno.cuenta === cuenta && turno.tipo !== 'D'
       && Date.parse(turno.inicioVentana) <= instante && instante <= Date.parse(turno.finVentana))
       .sort((a, b) => Date.parse(b.declaradoEn) - Date.parse(a.declaradoEn))[0];
   }
@@ -111,7 +120,9 @@ export class AlmacenLocal implements IAlmacenLocal {
   }
 
   async obtenerTurnosPendientes(): Promise<TurnoLocal[]> {
-    return (await (await this.abrir()).getAll('turnos')).filter((turno) => turno.pendiente && !turno.rechazado)
+    const cuenta = (await this.obtenerSesion())?.cuenta.codigo;
+    if (!cuenta) return [];
+    return (await (await this.abrir()).getAll('turnos')).filter((turno) => turno.cuenta === cuenta && turno.pendiente && !turno.rechazado)
       .sort((a, b) => Date.parse(a.declaradoEn) - Date.parse(b.declaradoEn));
   }
 
@@ -125,7 +136,11 @@ export class AlmacenLocal implements IAlmacenLocal {
     await this.actualizarTurno(codigo, { pendiente: false, rechazado: true });
   }
 
-  async obtenerTurnosRechazados(): Promise<TurnoLocal[]> { return (await (await this.abrir()).getAll('turnos')).filter((t) => t.rechazado); }
+  async obtenerTurnosRechazados(): Promise<TurnoLocal[]> {
+    const cuenta = (await this.obtenerSesion())?.cuenta.codigo;
+    if (!cuenta) return [];
+    return (await (await this.abrir()).getAll('turnos')).filter((t) => t.cuenta === cuenta && t.rechazado);
+  }
 
   private async actualizarTurno(codigo: string, estado: Pick<TurnoLocal, 'pendiente' | 'rechazado'>): Promise<void> {
     const base = await this.abrir();
@@ -136,35 +151,44 @@ export class AlmacenLocal implements IAlmacenLocal {
   }
 
   async guardarDatosTurno(datos: DatosTurnoLocal): Promise<void> {
-    await (await this.abrir()).put('datos', structuredClone(datos), 'actual');
+    const cuenta = (await this.obtenerSesion())?.cuenta.codigo;
+    if (!cuenta) return;
+    await (await this.abrir()).put('datos', structuredClone(datos), cuenta);
   }
 
   async obtenerDatosTurno(): Promise<DatosTurnoLocal | undefined> {
-    return (await this.abrir()).get('datos', 'actual');
+    const cuenta = (await this.obtenerSesion())?.cuenta.codigo;
+    return cuenta ? (await this.abrir()).get('datos', cuenta) : undefined;
   }
 
   async guardarRegistro(registro: RegistroDatos): Promise<void> {
     const base = await this.abrir();
     const tx = base.transaction(['registros', 'datos'], 'readwrite');
     await tx.objectStore('registros').put(structuredClone(registro), registro.codigo);
-    const datos = await tx.objectStore('datos').get('actual');
+    const datos = await tx.objectStore('datos').get(registro.cuenta);
     if (datos && registro.oportunidad && !registro.noQuiso) {
       const resumen = { codigo: registro.codigo, expediente: registro.expediente, actividad: registro.actividad,
         versionPlantilla: registro.versionPlantilla, pasos: registro.pasos.map(({ orden, cumplido }) => ({ orden, cumplido })),
         secuenciaCorrecta: registro.secuenciaCorrecta, oportunidad: registro.oportunidad, noQuiso: registro.noQuiso };
       const previos = datos.ultimosRegistros as Array<Record<string, unknown>>;
       const filtrados = previos.filter((r) => !(r.expediente === registro.expediente && r.actividad === registro.actividad));
-      await tx.objectStore('datos').put({ ...datos, ultimosRegistros: [resumen, ...filtrados] }, 'actual');
+      await tx.objectStore('datos').put({ ...datos, ultimosRegistros: [resumen, ...filtrados] }, registro.cuenta);
     }
     await tx.done;
   }
 
   async obtenerPendientes(): Promise<RegistroDatos[]> {
-    return (await (await this.abrir()).getAll('registros')).filter((r) => r.pendiente && !r.rechazado)
+    const cuenta = (await this.obtenerSesion())?.cuenta.codigo;
+    if (!cuenta) return [];
+    return (await (await this.abrir()).getAll('registros')).filter((r) => r.cuenta === cuenta && r.pendiente && !r.rechazado)
       .sort((a, b) => Date.parse(a.inicioCaptura) - Date.parse(b.inicioCaptura));
   }
 
-  async obtenerRegistrosRechazados(): Promise<RegistroDatos[]> { return (await (await this.abrir()).getAll('registros')).filter((r) => Boolean(r.rechazado)); }
+  async obtenerRegistrosRechazados(): Promise<RegistroDatos[]> {
+    const cuenta = (await this.obtenerSesion())?.cuenta.codigo;
+    if (!cuenta) return [];
+    return (await (await this.abrir()).getAll('registros')).filter((r) => r.cuenta === cuenta && Boolean(r.rechazado));
+  }
 
   async marcarRegistroEnviado(codigo: string): Promise<void> { await this.actualizarRegistro(codigo, { pendiente: false, rechazado: undefined }); }
   async marcarRegistroRechazado(codigo: string, motivo: string): Promise<void> { await this.actualizarRegistro(codigo, { pendiente: false, rechazado: motivo }); }

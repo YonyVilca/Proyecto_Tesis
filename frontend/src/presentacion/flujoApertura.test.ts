@@ -4,12 +4,15 @@ import { AlmacenLocal, type DatosTurnoLocal, type SesionLocal, type TurnoLocal }
 import { recuperarTurnoAlAbrir } from './flujoApertura';
 
 const sesion: SesionLocal = { token: 'token-sintetico', cuenta: { codigo: 'CUI-01', nombreCompleto: 'Cuidador Uno', rol: 'CUIDADOR' } };
-const turno: TurnoLocal = { codigo: 'turno-sintetico', tipo: 'M', declaradoEn: '2026-03-02T08:30:00-05:00', encadenados: [], inicioVentana: '2026-03-02T07:00:00-05:00', finVentana: '2026-03-02T13:00:00-05:00', pendiente: false };
+const turno: TurnoLocal = { codigo: 'turno-sintetico', cuenta: 'CUI-01', tipo: 'M', declaradoEn: '2026-03-02T08:30:00-05:00', encadenados: [], inicioVentana: '2026-03-02T07:00:00-05:00', finVentana: '2026-03-02T13:00:00-05:00', pendiente: false };
 const datos: DatosTurnoLocal = { expedientes: [], actividadesResidente: [], actividades: [], escala: {}, ultimosRegistros: [] };
 
 describe('apertura de turno (SD-01 1.3, 1.3.1; RF-02, DD-56)', () => {
   let almacen: AlmacenLocal;
-  beforeEach(() => { almacen = new AlmacenLocal(`apertura-${crypto.randomUUID()}`); });
+  beforeEach(async () => {
+    almacen = new AlmacenLocal(`apertura-${crypto.randomUUID()}`);
+    await almacen.guardarSesion(sesion);
+  });
 
   it('a: prioriza el turno local vigente sin consultar al servidor', async () => {
     const fecha = new Date('2026-03-02T10:00:00-05:00');

@@ -1,4 +1,4 @@
-import { cerrarSesion, declararTurno, enviarRegistroPendiente, enviarTurnoPendiente, ErrorApi, ErrorAutenticacion, ErrorRed, iniciarSesion, obtenerDatosTurno, obtenerFundamentoResidente, obtenerResidentes, obtenerTurnoVigente, listarRegistrosDia, anularRegistro, descargarMediciones } from '../infraestructura/api';
+import { cerrarSesion, contarPendientes, declararTurno, enviarRegistroPendiente, enviarTurnoPendiente, ErrorApi, ErrorAutenticacion, ErrorRed, iniciarSesion, obtenerDatosTurno, obtenerFundamentoResidente, obtenerResidentes, obtenerTurnoVigente, listarRegistrosDia, anularRegistro, descargarMediciones } from '../infraestructura/api';
 import { AlmacenLocal, type DatosTurnoLocal, type SesionLocal, type TurnoLocal } from '../infraestructura/almacenLocal';
 import { TurnoDeclarado, type TipoTurno } from '../dominio/turno';
 import { recuperarTurnoAlAbrir } from './flujoApertura';
@@ -96,7 +96,7 @@ async function abrirConSesion(sesion: SesionLocal): Promise<void> {
   else await mostrarDeclaracion(sesion);
 }
 
-function mostrarIngreso(error = ''): void {
+function mostrarIngreso(error = '', aviso = ''): void {
   if (!app) return;
   app.replaceChildren();
   const encabezado = crear('header', '');
@@ -125,6 +125,7 @@ function mostrarIngreso(error = ''): void {
     })();
   });
   tarjeta.append(formulario);
+  if (aviso) mostrarAlerta(tarjeta, aviso);
   if (error) mensaje(tarjeta, 'error', error);
   app.append(encabezado, tarjeta);
 }
@@ -190,7 +191,7 @@ async function enviarDeclaracion(datos: {
     const turnoReglas = new TurnoDeclarado(encadenado ? vigente.codigo : crypto.randomUUID(), tipo, declaradoEn);
     for (const previo of encadenados) turnoReglas.encadenar(previo);
     const turnoLocal: TurnoLocal = {
-      codigo: turnoReglas.codigo, tipo, declaradoEn: declaradoEn.toISOString(), encadenados,
+      codigo: turnoReglas.codigo, cuenta: sesion.cuenta.codigo, tipo, declaradoEn: declaradoEn.toISOString(), encadenados,
       inicioVentana: turnoReglas.inicioVentana.toISOString(), finVentana: turnoReglas.finVentana.toISOString(),
       pendiente: false,
     };
@@ -273,21 +274,7 @@ function renderizarFinal(sesion: SesionLocal, turno: Pick<TurnoLocal, 'tipo' | '
     acciones.append(registrar);
   }
   const boton = crear('button', 'Cerrar sesión', 'secundario');
-  boton.addEventListener('click', () => {
-    boton.disabled = true;
-    void cerrarSesion().then((revocada) => mostrarIngreso(revocada ? '' : 'La sesión se cerró solo en este teléfono.')).catch((error: unknown) => {
-      if (error instanceof ErrorRed) {
-        void almacen.borrarSesion().then(() => mostrarIngreso('La sesión se cerró solo en este teléfono.'))
-          .catch(() => {
-            boton.disabled = false;
-            mensaje(resumen, 'error', 'No se pudo cerrar sesión en este teléfono.');
-          });
-        return;
-      }
-      boton.disabled = false;
-      mensaje(resumen, 'error', 'No se pudo cerrar sesión.');
-    });
-  });
+  boton.addEventListener('click', () => void cerrarSesionDesdePantalla(boton, resumen));
   acciones.append(boton);
   app.append(encabezado, resumen, residentes, acciones);
   if (navigator.onLine) void cargarTablero(residentes);
@@ -342,11 +329,7 @@ function mostrarTableroCoordinadora(sesion: SesionLocal): void {
   const acciones = crear('section', '', 'acciones');
   mostrarAccionAnulacion(acciones, sesion.cuenta.rol, obtenerResidentes, listarRegistrosDia, anularRegistro, descargarMediciones);
   const salir = crear('button', 'Cerrar sesión', 'secundario');
-  salir.addEventListener('click', () => {
-    salir.disabled = true;
-    void cerrarSesion().then((revocada) => mostrarIngreso(revocada ? '' : 'La sesión se cerró solo en este teléfono.'))
-      .catch(() => { void almacen.borrarSesion().then(() => mostrarIngreso('La sesión se cerró solo en este teléfono.')); });
-  });
+  salir.addEventListener('click', () => void cerrarSesionDesdePantalla(salir, acciones));
   acciones.append(salir); app.append(encabezado, tablero, acciones);
   void cargarTablero(tablero);
 }
@@ -395,6 +378,46 @@ function crear<K extends keyof HTMLElementTagNameMap>(tag: K, texto = '', clase 
 function mensaje(contenedor: HTMLElement, clase: 'aviso' | 'error', texto: string): void {
   borrarMensaje(contenedor);
   const alerta = crear('p', texto, clase); alerta.setAttribute('role', 'status'); contenedor.append(alerta);
+}
+
+async function cerrarSesionDesdePantalla(boton: HTMLButtonElement, contenedor: HTMLElement): Promise<void> {
+  boton.disabled = true;
+  let aviso = '';
+  try {
+    const pendientes = await contarPendientes();
+    const partes: string[] = [];
+    if (pendientes.registros === 1) partes.push('Tienes 1 registro sin enviar; se enviará cuando vuelvas a entrar con tu usuario');
+    else if (pendientes.registros > 1) partes.push(`Tienes ${pendientes.registros} registros sin enviar; se enviarán cuando vuelvas a entrar con tu usuario`);
+    if (pendientes.turnos === 1) partes.push('Tu declaración de turno no se ha enviado; se enviará cuando vuelvas a entrar con tu usuario');
+    else if (pendientes.turnos > 1) partes.push(`Tus ${pendientes.turnos} declaraciones de turno no se han enviado; se enviarán cuando vuelvas a entrar con tu usuario`);
+    aviso = partes.join(' ');
+  } catch { /* Un fallo al contar no impide cerrar la sesión. */ }
+  if (aviso) mostrarAlerta(contenedor, aviso);
+  try {
+    const revocada = await cerrarSesion();
+    mostrarIngreso(revocada ? '' : 'La sesión se cerró solo en este teléfono.', aviso);
+  } catch (error) {
+    if (error instanceof ErrorRed) {
+      try {
+        await almacen.borrarSesion();
+        mostrarIngreso('La sesión se cerró solo en este teléfono.', aviso);
+      } catch {
+        boton.disabled = false;
+        mostrarAlerta(contenedor, 'No se pudo cerrar sesión en este teléfono.');
+      }
+      return;
+    }
+    boton.disabled = false;
+    mostrarAlerta(contenedor, 'No se pudo cerrar sesión.');
+  }
+}
+
+function mostrarAlerta(contenedor: HTMLElement, texto: string): void {
+  contenedor.querySelector('[data-aviso-pendientes]')?.remove();
+  const alerta = crear('p', texto, 'aviso');
+  alerta.setAttribute('role', 'alert');
+  alerta.dataset.avisoPendientes = 'true';
+  contenedor.append(alerta);
 }
 
 function borrarMensaje(contenedor: HTMLElement): void {

@@ -1,10 +1,10 @@
-/** Reglas de captura por pasos del dominio (RF-17–RF-21, RF-70, RF-98, D-41, D-59, D-66). */
+/** Reglas de captura por pasos y asociación al cuidador (RF-13, RF-17–RF-21, RF-70, RF-98, D-41, D-59, D-66). */
 export type MotivoSinOportunidad = 'NORMA_DEL_HOGAR' | 'FALTAN_RECURSOS' | 'CUIDADOR_CON_OTRO_RESIDENTE' | 'NO_ESTABA_EN_EL_HOGAR' | 'ENFERMO_O_INDISPUESTO' | 'OTRO';
 export type NivelApoyo = string;
 export interface PasoRegistro { orden: number; cumplido: boolean }
 
 export interface RegistroDatos {
-  codigo: string; turno: string; expediente: string; actividad: string; versionPlantilla: number;
+  codigo: string; cuenta: string; turno: string; expediente: string; actividad: string; versionPlantilla: number;
   inicioCaptura: string; finCaptura?: string; origen: 'TACTIL' | 'VOZ'; oportunidad: boolean;
   motivoSinOportunidad?: MotivoSinOportunidad; motivoOtro?: string; noQuiso: boolean; nota?: string;
   nivel?: NivelApoyo; pasos: PasoRegistro[]; secuenciaCorrecta?: boolean; camposModificados: string[];

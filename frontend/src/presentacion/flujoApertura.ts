@@ -15,6 +15,7 @@ export async function recuperarTurnoAlAbrir(
   let turno: TurnoLocal | undefined;
   try { turno = await consultarTurno(); } catch { return undefined; }
   if (!turno) return undefined;
+  turno = { ...turno, cuenta: sesion.cuenta.codigo };
   await almacen.guardarTurno(turno);
   try {
     const datos = await descargarDatos(turno.codigo);

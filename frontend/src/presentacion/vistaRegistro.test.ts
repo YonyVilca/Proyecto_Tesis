@@ -10,7 +10,7 @@ const datos: DatosTurnoLocal = {
   expedientes: [residente], actividadesResidente: [{ expediente: residente.codigo, actividad: actividad.codigo, estado: 'ASIGNADA' }],
   actividades: [actividad], escala: { niveles: [{ codigo: 'N1', nombre: 'Apoyo leve' }] }, ultimosRegistros: [],
 };
-const turno: TurnoLocal = { codigo: 'turno-1', tipo: 'M', declaradoEn: new Date().toISOString(), encadenados: [],
+const turno: TurnoLocal = { codigo: 'turno-1', cuenta: 'CUI-01', tipo: 'M', declaradoEn: new Date().toISOString(), encadenados: [],
   inicioVentana: new Date(Date.now() - 60_000).toISOString(), finVentana: new Date(Date.now() + 60_000).toISOString(), pendiente: false };
 
 function preparar(datosTurno = datos) {
