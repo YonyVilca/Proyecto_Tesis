@@ -190,7 +190,7 @@ async function enviarDeclaracion(datos: {
     const turnoReglas = new TurnoDeclarado(encadenado ? vigente.codigo : crypto.randomUUID(), tipo, declaradoEn);
     for (const previo of encadenados) turnoReglas.encadenar(previo);
     const turnoLocal: TurnoLocal = {
-      codigo: turnoReglas.codigo, tipo, declaradoEn: declaradoEn.toISOString(), encadenados,
+      codigo: turnoReglas.codigo, cuenta: sesion.cuenta.codigo, tipo, declaradoEn: declaradoEn.toISOString(), encadenados,
       inicioVentana: turnoReglas.inicioVentana.toISOString(), finVentana: turnoReglas.finVentana.toISOString(),
       pendiente: false,
     };

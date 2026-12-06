@@ -93,6 +93,12 @@ export async function iniciarSesion(usuario: string, contrasena: string): Promis
 /** Revoca la sesión en el servidor y elimina el token local (RF-01, RF-02). */
 export async function cerrarSesion(): Promise<boolean> {
   const sesion = await sesionActiva();
+  const [registrosPendientes, turnosPendientes] = await Promise.all([
+    almacen.obtenerPendientes(), almacen.obtenerTurnosPendientes(),
+  ]);
+  if (registrosPendientes.length || turnosPendientes.length) {
+    window.alert(`Tienes ${registrosPendientes.length} registros sin enviar; se enviarán cuando vuelvas a entrar con tu usuario`);
+  }
   if (!navigator.onLine) { await almacen.borrarSesion(); return false; }
   let respuesta: Response;
   try {
@@ -111,7 +117,7 @@ export async function obtenerTurnoVigente(): Promise<TurnoLocal | undefined> {
   const respuesta = await fetchConToken('/api/turnos/vigente', sesion.token);
   if (respuesta.status === 204) return undefined;
   const cuerpo = await respuesta.json() as Omit<TurnoLocal, 'pendiente'>;
-  return { ...cuerpo, pendiente: false };
+  return { ...cuerpo, cuenta: sesion.cuenta.codigo, pendiente: false };
 }
 
 /** Declara el turno con identificador único y manda la hora civil de Lima (RF-12, RF-90, D-66). */
@@ -139,7 +145,7 @@ export async function enviarTurnoPendiente(turno: TurnoLocal): Promise<string> {
 /** Envía una captura confirmada con su código estable para tolerar reintentos (RF-29, RF-32, D-66). */
 export async function enviarRegistroPendiente(registro: RegistroDatos): Promise<string> {
   const sesion = await sesionActiva();
-  const { codigo: _codigo, pendiente: _pendiente, rechazado: _rechazado, finCaptura, ...datos } = registro;
+  const { codigo: _codigo, cuenta: _cuenta, pendiente: _pendiente, rechazado: _rechazado, finCaptura, ...datos } = registro;
   const respuesta = await fetchConToken(`/api/registros/${registro.codigo}`, sesion.token, {
     method: 'PUT', headers: { ...bearer(sesion.token), 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...datos, finCaptura }),

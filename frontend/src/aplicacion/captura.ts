@@ -32,7 +32,7 @@ export function construirRegistro(entrada: EntradaCaptura, precarga: PrecargaCap
   if (!entrada.oportunidad) modificados.push('OPORTUNIDAD');
   if (completa && compatible && JSON.stringify(precarga.pasos) !== JSON.stringify(pasos)) modificados.push('PASOS');
   if (completa && compatible && entrada.secuenciaRelevante && precarga.secuenciaCorrecta !== secuenciaCorrecta) modificados.push('SECUENCIA');
-  return { codigo: entrada.codigo, turno: turno.codigo, expediente: entrada.expediente, actividad: entrada.actividad,
+  return { codigo: entrada.codigo, cuenta: turno.cuenta, turno: turno.codigo, expediente: entrada.expediente, actividad: entrada.actividad,
     versionPlantilla: entrada.versionPlantilla, inicioCaptura: inicio.toISOString(), finCaptura: fin.toISOString(), origen: 'TACTIL',
     oportunidad: entrada.oportunidad, motivoSinOportunidad: entrada.oportunidad ? undefined : entrada.motivoSinOportunidad,
     motivoOtro: !entrada.oportunidad && entrada.motivoSinOportunidad === 'OTRO' ? entrada.motivoOtro : undefined,

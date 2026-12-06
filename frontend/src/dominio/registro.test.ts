@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validarRegistro, type RegistroDatos } from './registro';
 
-const base: RegistroDatos = { codigo: 'reg-sintetico', turno: 'turno-sintetico', expediente: 'exp-sintetico', actividad: 'ACT-1', versionPlantilla: 1,
+const base: RegistroDatos = { codigo: 'reg-sintetico', cuenta: 'CUI-01', turno: 'turno-sintetico', expediente: 'exp-sintetico', actividad: 'ACT-1', versionPlantilla: 1,
   inicioCaptura: '2026-03-02T09:00:00-05:00', finCaptura: '2026-03-02T09:01:00-05:00', origen: 'TACTIL', oportunidad: true,
   noQuiso: false, nivel: 'NIVEL-1', pasos: [{ orden: 1, cumplido: true }], camposModificados: [], pendiente: true };
 

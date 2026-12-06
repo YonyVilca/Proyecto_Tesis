@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { construirRegistro, residentesPara, type EntradaCaptura } from './captura';
 import type { DatosTurnoLocal, TurnoLocal } from '../infraestructura/almacenLocal';
-const turno: TurnoLocal = { codigo:'turno-sintetico',tipo:'M',declaradoEn:'2026-03-02T08:00:00-05:00',encadenados:[],inicioVentana:'2026-03-02T07:00:00-05:00',finVentana:'2026-03-02T13:00:00-05:00',pendiente:false };
+const turno: TurnoLocal = { codigo:'turno-sintetico',cuenta:'CUI-01',tipo:'M',declaradoEn:'2026-03-02T08:00:00-05:00',encadenados:[],inicioVentana:'2026-03-02T07:00:00-05:00',finVentana:'2026-03-02T13:00:00-05:00',pendiente:false };
 const base = { codigo:'registro-sintetico',expediente:'exp-sintetico',actividad:'ACT-1',versionPlantilla:1,pasos:[{orden:1,cumplido:true}],oportunidad:true,noQuiso:false,nivel:'NIVEL-1',secuenciaRelevante:true,secuenciaCorrecta:true };
 const anterior = { expediente:'exp-sintetico',actividad:'ACT-1',versionPlantilla:1,pasos:[{orden:1,cumplido:false}],secuenciaCorrecta:false,oportunidad:true };
 const crear = (entrada: Partial<EntradaCaptura>, precarga: typeof anterior | undefined = anterior) => construirRegistro({...base,...entrada},precarga,turno,new Date('2026-03-02T09:00:00Z'),new Date('2026-03-02T09:01:00Z'));
