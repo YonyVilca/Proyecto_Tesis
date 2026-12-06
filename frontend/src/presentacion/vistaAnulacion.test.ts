@@ -49,7 +49,7 @@ describe('navegación y presentación del turno', () => {
     mostrarAccionAnulacion(contenedor, 'COORDINADORA', vi.fn().mockResolvedValue(residentes), vi.fn().mockResolvedValue(registros), vi.fn());
     contenedor.querySelector('button')!.click();
     await vi.waitFor(() => expect(contenedor.querySelector('.vista-anulacion')).not.toBeNull());
-    contenedor.querySelector('.vista-anulacion > button')!.click();
+    contenedor.querySelector<HTMLButtonElement>('.vista-anulacion > button')!.click();
     expect(contenedor.textContent).toContain('Anular registros');
     expect(contenedor.querySelector('.vista-anulacion')).toBeNull();
   });
