@@ -274,7 +274,7 @@ WITH serie AS (
           substr(md5('registro|' || p.expediente_id::TEXT || '|' || p.actividad_codigo || '|' || p.dia::TEXT), 13, 4) || '-' ||
           substr(md5('registro|' || p.expediente_id::TEXT || '|' || p.actividad_codigo || '|' || p.dia::TEXT), 17, 4) || '-' ||
           substr(md5('registro|' || p.expediente_id::TEXT || '|' || p.actividad_codigo || '|' || p.dia::TEXT), 21, 12))::UUID AS registro_id,
-         ((p.dia::TIMESTAMP + TIME '01:00') AT TIME ZONE 'America/Lima') AS momento
+         ((p.dia::TIMESTAMP + TIME '08:00') AT TIME ZONE 'America/Lima') AS momento
   FROM patrones p
 )
 SELECT c.registro_id, c.expediente_id, a.id AS actividad_id, pp.id AS plantilla_id,
