@@ -1,4 +1,6 @@
 -- D-34, D-45, RB-10, RNF-36, RNF-28, RNF-23; HU-50, HU-52; RF-04, RF-06, RF-07, RF-64, RF-65, RF-67, RF-69.
+-- Cargada durante los primeros días del mes, la serie es corta y algunas actividades
+-- saldrán «sin datos»; es el comportamiento correcto según RB-08, no un fallo.
 -- DC-01, DC-02; ER-01 a ER-03 (DD-14). Semilla sintética para desarrollo y pruebas.
 
 INSERT INTO catalogo.eje (codigo, nombre)
@@ -180,3 +182,143 @@ FROM (VALUES
 JOIN residentes.expediente e ON e.id = v.expediente_id::UUID
 JOIN catalogo.actividad a ON a.codigo = v.codigo_actividad
 ON CONFLICT DO NOTHING;
+
+-- Historial sintético del mes en curso hasta ayer (RB-05, RB-06, RB-08, RB-12, RF-53, D-34).
+-- Los UUID se derivan de la fecha y de la combinación residente-actividad; los turnos,
+-- de la fecha y el cuidador. La carga es repetible aunque se ejecute más de una vez.
+BEGIN;
+CREATE TEMP TABLE datos_historial ON COMMIT DROP AS
+WITH serie AS (
+  SELECT fecha::DATE AS dia,
+         row_number() OVER (ORDER BY fecha)::INTEGER AS n,
+         count(*) OVER ()::INTEGER AS total,
+         LEAST(count(*) OVER ()::INTEGER,
+               GREATEST(3, CEIL(count(*) OVER () / 3.0)::INTEGER)) AS negativas_objetivo
+  FROM generate_series(
+         date_trunc('month', CURRENT_DATE)::DATE,
+         CURRENT_DATE - 1,
+         INTERVAL '1 day'
+       ) AS g(fecha)
+), serie_con_negativas AS (
+  SELECT s.*,
+         FLOOR(s.n::NUMERIC * s.negativas_objetivo / s.total)
+           > FLOOR((s.n - 1)::NUMERIC * s.negativas_objetivo / s.total) AS es_sin_oportunidad
+  FROM serie s
+), patrones AS (
+  -- MR / A-01: progreso creciente; cuatro días finales completos e independientes.
+  SELECT '00000000-0000-0000-0000-000000000003'::UUID AS expediente_id,
+         'A-01'::TEXT AS actividad_codigo, s.dia,
+         CASE WHEN s.n > s.total - 4 THEN 'INDEPENDIENTE'
+              WHEN s.n > (s.total * 2 / 3) THEN 'VERBAL'
+              WHEN s.n > (s.total / 3) THEN 'PARCIAL' ELSE 'TOTAL' END::TEXT AS nivel_codigo,
+         CASE WHEN s.n > s.total - 4 THEN 15
+              ELSE (1 << LEAST(3, 1 + ((s.n - 1) * 2 / GREATEST(s.total - 5, 1)))) - 1 END AS mascara,
+         'SI'::TEXT AS oportunidad, NULL::TEXT AS motivo
+  FROM serie_con_negativas s
+  UNION ALL
+  -- MR / A-02: progreso irregular y ningún día completo.
+  SELECT '00000000-0000-0000-0000-000000000003'::UUID, 'A-02', s.dia,
+         CASE WHEN s.n % 2 = 0 THEN 'VERBAL' ELSE 'PARCIAL' END,
+         CASE s.n % 6 WHEN 0 THEN 55 WHEN 1 THEN 7 WHEN 2 THEN 31
+                      WHEN 3 THEN 21 WHEN 4 THEN 43 ELSE 15 END,
+         'SI', NULL
+  FROM serie_con_negativas s
+  UNION ALL
+  -- MR / A-05: solo los dos días más recientes de la serie disponible.
+  SELECT '00000000-0000-0000-0000-000000000003'::UUID, 'A-05', s.dia,
+         'PARCIAL', CASE WHEN s.n % 2 = 0 THEN 7 ELSE 11 END,
+         'SI', NULL
+  FROM serie_con_negativas s WHERE s.n > s.total - 2
+  UNION ALL
+  -- EP / A-01: avance parcial sin pasos completos.
+  SELECT '00000000-0000-0000-0000-000000000001'::UUID, 'A-01', s.dia,
+         'PARCIAL',
+         CASE s.n % 6 WHEN 0 THEN 13 WHEN 1 THEN 1 WHEN 2 THEN 3
+                      WHEN 3 THEN 5 WHEN 4 THEN 7 ELSE 11 END,
+         'SI', NULL
+  FROM serie_con_negativas s
+  UNION ALL
+  -- EP / A-02: tres días finales completos e independientes.
+  SELECT '00000000-0000-0000-0000-000000000001'::UUID, 'A-02', s.dia,
+         CASE WHEN s.n > s.total - 3 THEN 'INDEPENDIENTE'
+              WHEN s.n % 2 = 0 THEN 'VERBAL' ELSE 'PARCIAL' END,
+         CASE WHEN s.n > s.total - 3 THEN 63
+              ELSE CASE s.n % 4 WHEN 0 THEN 47 WHEN 1 THEN 7
+                                WHEN 2 THEN 15 ELSE 31 END END,
+         'SI', NULL
+  FROM serie_con_negativas s
+  UNION ALL
+  -- JQ / A-01: al menos tres negativas y, desde que es posible, espaciadas sin consecutivas.
+  SELECT '00000000-0000-0000-0000-000000000002'::UUID, 'A-01', s.dia,
+         CASE WHEN s.es_sin_oportunidad THEN NULL ELSE 'VERBAL' END,
+         CASE WHEN s.es_sin_oportunidad THEN 0
+              ELSE CASE s.n % 2 WHEN 0 THEN 11 ELSE 7 END END,
+         CASE WHEN s.es_sin_oportunidad THEN 'NO' ELSE 'SI' END,
+         CASE WHEN s.es_sin_oportunidad THEN 'NORMA_DEL_HOGAR' ELSE NULL END
+  FROM serie_con_negativas s
+), con_turno AS (
+  SELECT p.*,
+         CASE WHEN EXTRACT(DAY FROM p.dia)::INTEGER % 2 = 0 THEN 'CUI-01' ELSE 'CUI-02' END AS cuidador_codigo,
+         (substr(md5('turno|' || p.dia::TEXT || '|' ||
+             CASE WHEN EXTRACT(DAY FROM p.dia)::INTEGER % 2 = 0 THEN 'CUI-01' ELSE 'CUI-02' END), 1, 8) || '-' ||
+          substr(md5('turno|' || p.dia::TEXT || '|' ||
+             CASE WHEN EXTRACT(DAY FROM p.dia)::INTEGER % 2 = 0 THEN 'CUI-01' ELSE 'CUI-02' END), 9, 4) || '-' ||
+          substr(md5('turno|' || p.dia::TEXT || '|' ||
+             CASE WHEN EXTRACT(DAY FROM p.dia)::INTEGER % 2 = 0 THEN 'CUI-01' ELSE 'CUI-02' END), 13, 4) || '-' ||
+          substr(md5('turno|' || p.dia::TEXT || '|' ||
+             CASE WHEN EXTRACT(DAY FROM p.dia)::INTEGER % 2 = 0 THEN 'CUI-01' ELSE 'CUI-02' END), 17, 4) || '-' ||
+          substr(md5('turno|' || p.dia::TEXT || '|' ||
+             CASE WHEN EXTRACT(DAY FROM p.dia)::INTEGER % 2 = 0 THEN 'CUI-01' ELSE 'CUI-02' END), 21, 12))::UUID AS turno_id,
+         (substr(md5('registro|' || p.expediente_id::TEXT || '|' || p.actividad_codigo || '|' || p.dia::TEXT), 1, 8) || '-' ||
+          substr(md5('registro|' || p.expediente_id::TEXT || '|' || p.actividad_codigo || '|' || p.dia::TEXT), 9, 4) || '-' ||
+          substr(md5('registro|' || p.expediente_id::TEXT || '|' || p.actividad_codigo || '|' || p.dia::TEXT), 13, 4) || '-' ||
+          substr(md5('registro|' || p.expediente_id::TEXT || '|' || p.actividad_codigo || '|' || p.dia::TEXT), 17, 4) || '-' ||
+          substr(md5('registro|' || p.expediente_id::TEXT || '|' || p.actividad_codigo || '|' || p.dia::TEXT), 21, 12))::UUID AS registro_id,
+         ((p.dia::TIMESTAMP + TIME '01:00') AT TIME ZONE 'America/Lima') AS momento
+  FROM patrones p
+)
+SELECT c.registro_id, c.expediente_id, a.id AS actividad_id, pp.id AS plantilla_id,
+       cu.id AS cuenta_id, c.turno_id, n.id AS nivel_apoyo_id,
+       c.dia, c.momento, c.mascara,
+       c.oportunidad::comun.oportunidad AS oportunidad,
+       c.motivo::comun.motivo_sin_oportunidad AS motivo_sin_oportunidad
+FROM con_turno c
+JOIN catalogo.actividad a ON a.codigo = c.actividad_codigo
+JOIN catalogo.plantilla_pasos pp ON pp.actividad_id = a.id AND pp.version = 1
+  AND pp.vigencia_desde <= CURRENT_DATE
+  AND (pp.vigencia_hasta IS NULL OR pp.vigencia_hasta > CURRENT_DATE)
+JOIN residentes.cuenta_acceso cu ON cu.codigo = c.cuidador_codigo
+LEFT JOIN catalogo.escala_apoyo e ON e.vigente
+LEFT JOIN catalogo.nivel_apoyo n ON n.escala_id = e.id AND n.codigo = c.nivel_codigo;
+
+INSERT INTO registro.turno_declarado
+  (id, cuenta_id, tipo, declarado_en, inicio_ventana, fin_ventana)
+SELECT DISTINCT d.turno_id, d.cuenta_id, 'M'::comun.tipo_turno,
+       (d.dia::TIMESTAMP + TIME '00:00') AT TIME ZONE 'America/Lima',
+       (d.dia::TIMESTAMP + TIME '00:00') AT TIME ZONE 'America/Lima',
+       (d.dia::TIMESTAMP + TIME '12:00') AT TIME ZONE 'America/Lima'
+FROM datos_historial d
+ON CONFLICT DO NOTHING;
+
+INSERT INTO registro.registro
+  (id, modalidad, expediente_id, actividad_id, plantilla_id, cuenta_id, turno_id,
+   nivel_apoyo_id, oportunidad, motivo_sin_oportunidad, no_quiso, estado, origen,
+   secuencia_correcta, fecha_hora, inicio_captura, fin_captura)
+SELECT d.registro_id, 'PASOS'::comun.modalidad, d.expediente_id, d.actividad_id, d.plantilla_id,
+       d.cuenta_id, d.turno_id, d.nivel_apoyo_id,
+       d.oportunidad::comun.oportunidad,
+       d.motivo_sin_oportunidad::comun.motivo_sin_oportunidad,
+       FALSE, 'CONFIRMADO'::comun.estado_registro, 'TACTIL'::comun.origen_registro,
+       TRUE, d.momento, d.momento,
+       d.momento + INTERVAL '1 minute'
+FROM datos_historial d
+ON CONFLICT DO NOTHING;
+
+INSERT INTO registro.registro_paso (registro_id, plantilla_id, orden, cumplido)
+SELECT d.registro_id, d.plantilla_id, p.orden,
+       (d.mascara & (1 << (p.orden - 1))) <> 0
+FROM datos_historial d
+JOIN catalogo.paso p ON p.plantilla_id = d.plantilla_id
+WHERE d.oportunidad = 'SI'
+ON CONFLICT DO NOTHING;
+COMMIT;
