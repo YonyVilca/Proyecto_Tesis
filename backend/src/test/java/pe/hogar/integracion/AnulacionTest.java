@@ -160,7 +160,8 @@ class AnulacionTest {
 
     @Test void coordinadoraDescargaCsvConCuidadorYCuidadorRecibe403() throws Exception {
         String coordinadora = iniciar("coordinadora");
-        var respuesta = mvc.perform(get("/api/mediciones.csv").header("Authorization", "Bearer " + coordinadora))
+        var respuesta = mvc.perform(get("/api/mediciones.csv").param("desde", FECHA_CORTE.toString())
+                        .param("hasta", FECHA_CORTE.toString()).header("Authorization", "Bearer " + coordinadora))
                 .andExpect(status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
                         .content().contentType("text/csv;charset=UTF-8"))
                 .andReturn().getResponse();
